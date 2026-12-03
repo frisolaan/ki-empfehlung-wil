@@ -8,7 +8,7 @@
 :root{
   --ink:#1a1a1a; --muted:#5f5f5a; --line:#e2e0d8; --line2:#cfcdc3; --bg:#f4f3ee; --card:#fff;
   --sus:#2f8f5b; --lp:#2f6cae; --komp:#c2772e; --bedarf:#9a3b3b; --park:#8a4b8f;
-  --sus-bg:#eef7f1; --lp-bg:#eaf1f9; --komp-bg:#fbf1e4; --bedarf-bg:#f8ebeb; --park-bg:#f4ecf5;
+  --sus-bg:#eef7f1; --echo:#b5466b; --echo-bg:#fbeef3; --lp-bg:#eaf1f9; --komp-bg:#fbf1e4; --bedarf-bg:#f8ebeb; --park-bg:#f4ecf5;
 }
 *{box-sizing:border-box;}
 html,body{margin:0;padding:0;}
@@ -182,6 +182,24 @@ main{max-width:1080px;margin:0 auto;padding:18px 20px 80px;}
 .bedarf textarea{width:100%;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font:inherit;font-size:14px;margin-top:8px;min-height:38px;resize:vertical;}
 .bedarf .badd{background:var(--bedarf);color:#fff;border:none;border-radius:8px;padding:7px 15px;font-size:13px;font-weight:600;margin-top:8px;}
 
+
+/* SuS-Echo (Schüler:innen-Modus) */
+body.sus .tabs, body.sus #bar-erfassen{display:none!important;}
+.susintro{max-width:760px;margin:0 auto 18px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 22px;}
+.susintro h1{font-size:24px;margin:0 0 6px;}
+.susintro p{margin:4px 0;color:var(--muted);}
+.susintro .anon{display:inline-block;margin-top:8px;background:var(--echo-bg);color:var(--echo);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600;}
+.susq{max-width:760px;margin:0 auto 16px;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--echo);border-radius:14px;padding:16px 20px;}
+.susq .num{font-size:12px;font-weight:700;color:var(--echo);text-transform:uppercase;letter-spacing:.04em;}
+.susq h2{font-size:19px;margin:4px 0 4px;}
+.susq .help{font-size:14px;color:var(--muted);margin-bottom:10px;}
+.susq textarea{width:100%;min-height:70px;border:1px solid var(--line2);border-radius:10px;padding:10px;font:inherit;font-size:16px;}
+.susq .row{display:flex;justify-content:flex-end;margin-top:8px;}
+.susq .send{background:var(--echo);color:#fff;border:none;border-radius:10px;padding:9px 18px;font-size:15px;}
+.susq details{margin-top:10px;font-size:14px;}
+.susq details li{margin:4px 0;}
+.suslinks{background:var(--echo-bg);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-bottom:16px;font-size:14px;}
+.suslinks code{background:#fff;border-radius:6px;padding:2px 6px;}
 </style>
 </head>
 <body>
@@ -252,11 +270,29 @@ const FIELDS = {
 };
 
 const EXTRA = {
+  "SuS-Echo": { title: "SuS-Echo (Stimme der Schüler:innen)", color: "echo",
+    leitfrage: "Anonyme Antworten von drei Gruppen von Schüler:innen der Oberstufe, nach dem Raster über / mit / ohne KI." },
   "Bedarf SL": { title: "Bedarf an die Schulführung", color: "bedarf",
     leitfrage: "Was brauchen wir von der SL, damit Feld 1–3 umsetzbar ist? (Zugang, Tool, WB-Zeit, Datenschutz, Eltern)" },
   "Parkplatz": { title: "Parkplatz", color: "park",
     leitfrage: "Offene Fragen und Anliegen zum Thema KI." }
 };
+
+/* SuS-Echo: drei anonyme Gruppen von Schüler:innen (Verteilung auf die OS-Schulhäuser durch die MP).
+   Aufruf für die Klasse: ?sus=A, ?sus=B oder ?sus=C. Fragetyp entspricht dem Plakat-Raster der LP. */
+const SUS_GROUPS = [
+  { code: "A", key: "SuS Gruppe A", label: "Gruppe A" },
+  { code: "B", key: "SuS Gruppe B", label: "Gruppe B" },
+  { code: "C", key: "SuS Gruppe C", label: "Gruppe C" }
+];
+const SUS_FRAGEN = [
+  { typ: "Mit KI", titel: "Wofür nutzt du KI?", hilfe: "In der Schule oder in der Freizeit. Wobei hilft sie dir beim Lernen?" },
+  { typ: "Über KI", titel: "Was weisst du über KI?", hilfe: "Wie funktioniert KI? Was kann sie gut – und wo macht sie Fehler?" },
+  { typ: "Ohne KI", titel: "Was willst du ohne KI können?", hilfe: "Was lernst du besser, wenn du es selber machst?" },
+  { typ: "Grenze", titel: "Wann ist KI nicht fair oder nicht okay?", hilfe: "Zum Beispiel bei Prüfungen, Hausaufgaben oder im Umgang mit anderen." }
+];
+const SUS_PARAM = (new URLSearchParams(location.search).get("sus") || "").toUpperCase();
+const SUS = SUS_GROUPS.find(g => g.code === SUS_PARAM) || null;
 
 const HOUSES = [
   { name: "OS LiHo", cycles: ["Zyklus 3"] },
@@ -329,7 +365,7 @@ let DATA = [];              // alle Einträge (Tabelle Einträge)
 let VHOUSE = null, VCYCLE = null;   // Vernehmlassung: Schulhaus + Zyklus
 let FEEDBACK = [], FEEDBACK_LOADED = false;
 // Schreibsperre (vom Server, op=config). Fallback bei Fehler: gesperrt — der Server prüft ohnehin selbst.
-let CONFIG = { locked: true, openCycles: [] };
+let CONFIG = { locked: true, openCycles: [], susOpen: true };
 const canWrite = (cycle) => !CONFIG.locked || CONFIG.openCycles.includes(cycle);
 
 function captureFocus() { const a = document.activeElement; if (a && a.dataset && a.dataset.key) return { key: a.dataset.key, val: a.value, s: a.selectionStart, e: a.selectionEnd }; return null; }
@@ -355,7 +391,7 @@ async function loadConfig() {
   try {
     const r = await fetch("/api/data?op=config");
     const j = await r.json();
-    if (r.ok) CONFIG = { locked: !!j.locked, openCycles: j.openCycles || [] };
+    if (r.ok) CONFIG = { locked: !!j.locked, openCycles: j.openCycles || [], susOpen: j.susOpen !== false };
   } catch (_) {}
 }
 function lockBar(app, cycle) {
@@ -421,7 +457,7 @@ function renderErfassen() {
   app.appendChild(board);
 
   const extra = el("div", "board extra");
-  Object.keys(EXTRA).forEach(key => {
+  Object.keys(EXTRA).filter(k => k !== "SuS-Echo").forEach(key => {
     const f = EXTRA[key];
     const card = el("div", "fieldcard");
     card.style.setProperty("--c", `var(--${f.color})`);
@@ -540,6 +576,7 @@ function renderFazit() {
 
   renderKonsensUebersicht(app);
 
+  if (FAZIT_FIELD === "SuS-Echo") { renderSusFazit(app); return; }
   if (EXTRA[FAZIT_FIELD]) { renderPool(app, FAZIT_FIELD); return; }
 
   const f = FIELDS[FAZIT_FIELD];
@@ -880,8 +917,76 @@ function renderOECD() {
   app.appendChild(foot);
 }
 
+/* ---------- SuS-ECHO ---------- */
+function renderSus() {
+  const app = $("#app"); app.innerHTML = "";
+  const intro = el("div", "susintro");
+  intro.innerHTML = `<h1>KI und du – was meinst du?</h1>
+    <p>Die Schulen der Stadt Wil schreiben gerade auf, wie sie mit künstlicher Intelligenz (KI) umgehen wollen. Deine Meinung gehört dazu.</p>
+    <p>Beantworte die Fragen, die du beantworten willst. Kurze Sätze reichen.</p>
+    <span class="anon">Anonym – bitte keine Namen schreiben · ${esc(SUS.label)}</span>`;
+  app.appendChild(intro);
+  if (CONFIG.susOpen === false) {
+    app.appendChild(el("div", "susq", "<h2>Die Umfrage ist im Moment geschlossen.</h2>"));
+    return;
+  }
+  SUS_FRAGEN.forEach((q, i) => {
+    const box = el("div", "susq");
+    box.innerHTML = `<div class="num">Frage ${i + 1} von ${SUS_FRAGEN.length}</div><h2>${esc(q.titel)}</h2><div class="help">${esc(q.hilfe)}</div>`;
+    const ta = el("textarea"); ta.maxLength = 600; ta.placeholder = "Deine Antwort…"; ta.dataset.key = "sus-" + q.typ;
+    box.appendChild(ta);
+    const row = el("div", "row");
+    const send = el("button", "send", "Abschicken");
+    send.onclick = async () => {
+      const aussage = ta.value.trim();
+      if (!aussage) { toast("Bitte zuerst etwas schreiben."); return; }
+      send.disabled = true;
+      await addEntry({ Zyklus: SUS.key, Feld: "SuS-Echo", Fragetyp: q.typ, Aussage: aussage, Quelle: "geerntet", Ebene: "Rohdaten" });
+      send.disabled = false;
+    };
+    row.appendChild(send); box.appendChild(row);
+    const items = entriesFor("SuS-Echo", q.typ, SUS.key);
+    if (items.length) {
+      const d = el("details");
+      d.innerHTML = `<summary>Antworten deiner Gruppe (${items.length})</summary><ul>${items.map(it => "<li>" + esc(it.Aussage) + "</li>").join("")}</ul>`;
+      box.appendChild(d);
+    }
+    app.appendChild(box);
+  });
+}
+
+function renderSusFazit(app) {
+  const base = location.origin + location.pathname;
+  const links = el("div", "suslinks");
+  links.innerHTML = "<strong>Links für die Klassen</strong> (anonym, ohne Login): " +
+    SUS_GROUPS.map(g => `${esc(g.label)}: <code>${esc(base)}?sus=${g.code}</code>`).join(" · ");
+  app.appendChild(links);
+  SUS_FRAGEN.forEach(q => {
+    const row = el("div", "fazitrow");
+    row.style.setProperty("--c", "var(--echo)");
+    row.style.setProperty("--c-bg", "var(--echo-bg)");
+    row.appendChild(el("div", "rtyp", esc(q.typ) + " – " + esc(q.titel)));
+    const cols = el("div", "cols");
+    cols.style.gridTemplateColumns = "repeat(" + SUS_GROUPS.length + ",1fr)";
+    SUS_GROUPS.forEach(g => {
+      const c = el("div", "col");
+      c.appendChild(el("h5", null, esc(g.label)));
+      const items = entriesFor("SuS-Echo", q.typ, g.key);
+      if (!items.length) c.appendChild(el("div", "ci", "<span style='color:#bbb'>—</span>"));
+      items.forEach(it => c.appendChild(el("div", "ce", esc(it.Aussage))));
+      cols.appendChild(c);
+    });
+    row.appendChild(cols);
+    // Vergleich: was sagen die LP (Feld SuS, gleicher Fragetyp)?
+    const lp = DATA.filter(d => d.Feld === "SuS" && d.Fragetyp === q.typ && (d.Ebene === "gemeinsam" || d.Ebene === "zyklusspezifisch"));
+    if (lp.length) { const cmp = el("div", null, "<b>Zum Vergleich – Konsens der LP:</b> " + lp.map(d => esc(d.Aussage)).join(" · ")); cmp.style.cssText = "padding:10px 14px;font-size:14px;color:var(--muted);border-top:1px solid var(--line);"; row.appendChild(cmp); }
+    app.appendChild(row);
+  });
+}
+
 function render() {
   const f = captureFocus();
+  if (SUS) { renderSus(); restoreFocus(f); return; }
   if (MODE === "erfassen") { renderCyclebar(); renderErfassen(); }
   else if (MODE === "fazit") { renderCyclebar(); renderFazit(); }
   else if (MODE === "oecd") { renderOECD(); }
@@ -890,6 +995,12 @@ function render() {
 }
 
 (async function init() {
+  if (SUS) {
+    document.body.classList.add("sus");
+    document.title = "KI und du · Schulen Wil";
+    $(".brand strong").textContent = "KI und du";
+    $(".brand .sub").textContent = "Schulen der Stadt Wil · " + SUS.label;
+  }
   $("#app").innerHTML = '<div class="loading">Lädt…</div>';
   await Promise.all([loadData(), loadConfig()]);
   render();
